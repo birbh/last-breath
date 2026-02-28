@@ -1,8 +1,4 @@
-    /*
-      LAST BREATH stylesheet
-      - palette tokens live here so HUD and overlays stay in sync
-      - class names are intentionally kept as-is (used by HTML and JS)
-    */
+
     :root {
       --hud-glass: rgba(8, 12, 20, 0.76);
       --hud-stroke: rgba(255, 255, 255, 0.18);
