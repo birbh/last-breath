@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Keep title short so browser tab stays readable on mobile -->
+  <title>LAST_BREATH</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Canvas is the game world; HUD/intro/end are regular DOM overlays -->
+  <canvas id="game-canvas"></canvas>
+
+  <div class="hud">
+    <div class="oxygen-wrap">
+      <div class="label">Oxygen</div>
+      <div class="bar"><div id="oxygen-fill" class="bar-fill"></div></div>
+    </div>
+    <div class="stat" id="score-text">Score: 0</div>
+    <div class="stat" id="timer-text">Time: 00:00</div>
+  </div>
+
+  <div id="status-box" class="status"></div>
+  <div class="tip">
+    Move: Arrow keys / WASD • Jump: ↑ / W / Space • Reach the underground civilization before oxygen runs out
+  </div>
+
+  <!-- Intro is intentionally DOM-based for easier text transitions -->
+  <div id="intro-overlay" class="intro-overlay">
+    <div class="intro-space">
+      <div id="stars-far" class="space-layer"></div>
+      <div id="stars-mid" class="space-layer"></div>
+      <div id="stars-near" class="space-layer"></div>
+      <div class="planet planet-a"></div>
+      <div class="planet planet-b">
+        <div class="planet-ring"></div>
+      </div>
+      <div class="planet planet-c"></div>
+      <div class="ufo ufo-a"></div>
+      <div class="ufo ufo-b"></div>
+      <div id="meteor-layer" class="meteor-layer"></div>
+    </div>
+
+    <div id="intro-particles" class="intro-particles"></div>
+
+    <div class="intro-panel">
+      <h1 class="intro-title">LAST BREATH</h1>
+      <p id="intro-text" class="intro-text"></p>
+      <button id="start-btn" class="start-btn" type="button">START GAME</button>
+    </div>
+  </div>
+
+  <!-- End summary is hidden by default and toggled from game.js on win -->
+  <div id="end-overlay" class="end-overlay">
+    <div class="end-panel">
+      <h2 class="end-title">Mission Complete</h2>
+      <p class="end-sub">You made it beneath the surface and reached safety.</p>
+
+      <div class="end-grid">
+        <div class="end-item">
+          <span class="end-key">Time Taken</span>
+          <span id="end-time" class="end-val">00:00</span>
+        </div>
+        <div class="end-item">
+          <span class="end-key">Score</span>
+          <span id="end-score" class="end-val">0</span>
+        </div>
+        <div class="end-item">
+          <span class="end-key">Oxygen Left</span>
+          <span id="end-oxygen" class="end-val">0%</span>
+        </div>
+        <div class="end-item">
+          <span class="end-key">Collectibles</span>
+          <span id="end-items" class="end-val">0/0</span>
+        </div>
+        <div class="end-item">
+          <span class="end-key">Checkpoints</span>
+          <span id="end-checkpoints" class="end-val">0/0</span>
+        </div>
+      </div>
+
+      <button id="restart-btn" class="end-btn" type="button">RESTART MISSION</button>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
