@@ -5,8 +5,12 @@
     const ctx = canvas.getContext("2d");
     const oxygen_fill = document.getElementById("oxygen-fill");
     const score_text = document.getElementById("score-text");
+    const high_score_text = document.getElementById("high-score-text");
     const timer_text = document.getElementById("timer-text");
+    const mode_toggle_btn = document.getElementById("mode-toggle-btn");
+    const daily_toggle_btn = document.getElementById("daily-toggle-btn");
     const status_el = document.getElementById("status-box");
+    const run_summary_box = document.getElementById("run-summary-box");
     const intro_overlay = document.getElementById("intro-overlay");
     const intro_particles = document.getElementById("intro-particles");
     const intro_text = document.getElementById("intro-text");
@@ -21,7 +25,20 @@
     const end_oxygen = document.getElementById("end-oxygen");
     const end_items = document.getElementById("end-items");
     const end_checkpoints = document.getElementById("end-checkpoints");
+    const end_best_score = document.getElementById("end-best-score");
+    const end_best_time = document.getElementById("end-best-time");
     const restart_btn = document.getElementById("restart-btn");
+    const depth_tracker = document.getElementById("depth-tracker");
+    const depth_progress = document.getElementById("depth-progress");
+    const depth_player_marker = document.getElementById("depth-player-marker");
+    const depth_checkpoint_markers = document.getElementById("depth-checkpoint-markers");
+    const touch_controls = document.getElementById("touch-controls");
+    const touch_left = document.getElementById("touch-left");
+    const touch_right = document.getElementById("touch-right");
+    const touch_jump = document.getElementById("touch-jump");
+    const touch_aux = document.getElementById("touch-aux");
+    const touch_pause = document.getElementById("touch-pause");
+    const touch_restart = document.getElementById("touch-restart");
 
     function resize_canvas() {
       const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
@@ -36,10 +53,19 @@
     resize_canvas();
 
     const keys = new Set();
+    const virtual_keys = new Set();
     const move_keys = new Set(["arrowleft", "a", "arrowright", "d"]);
     const jump_keys = new Set(["arrowup", "w", " ", "space"]);
     let intro_sequence_active = false;
     let intro_skip_requested = false;
+    let game_paused = false;
+    let challenge_mode = false;
+    let daily_variant_enabled = false;
+
+    const mode_settings = {
+      normal: { oxygen_drain: 7.5, collectible_score: 1 },
+      challenge: { oxygen_drain: 11.5, collectible_score: 2 },
+    };
 
     window.addEventListener("keydown", (event) => {
       const key = event.key.toLowerCase();
@@ -49,6 +75,23 @@
 
       if ((key === " " || key === "space" || key === "spacebar") && intro_sequence_active && !game_started) {
         intro_skip_requested = true;
+      }
+
+      if (key === "p" && game_started && !player.won) {
+        game_paused = !game_paused;
+        show_status(game_paused ? "Paused" : "Resumed", 0.9);
+      }
+
+      if (key === "r" && game_started) {
+        reset_game_state();
+      }
+
+      if (key === "m") {
+        toggle_challenge_mode();
+      }
+
+      if (key === "y") {
+        toggle_daily_variant();
       }
 
       keys.add(key);
@@ -62,7 +105,67 @@
     });
 
     function is_down(...possible) {
-      return possible.some((k) => keys.has(k));
+      return possible.some((k) => keys.has(k) || virtual_keys.has(k));
+    }
+
+    function set_virtual_key(key, active) {
+      if (active) {
+        virtual_keys.add(key);
+      } else {
+        virtual_keys.delete(key);
+      }
+    }
+
+    function bind_touch_button(button, mapped_key) {
+      if (!button) return;
+
+      const press = (event) => {
+        event.preventDefault();
+        set_virtual_key(mapped_key, true);
+        button.classList.add("is-pressed");
+        if (!audio.unlocked) {
+          audio.unlock();
+        }
+      };
+
+      const release = (event) => {
+        if (event) event.preventDefault();
+        set_virtual_key(mapped_key, false);
+        button.classList.remove("is-pressed");
+      };
+
+      button.addEventListener("pointerdown", press, { passive: false });
+      button.addEventListener("pointerup", release, { passive: false });
+      button.addEventListener("pointercancel", release, { passive: false });
+      button.addEventListener("pointerleave", release, { passive: false });
+    }
+
+    function bind_touch_action_button(button, action) {
+      if (!button) return;
+
+      const press = (event) => {
+        event.preventDefault();
+        button.classList.add("is-pressed");
+        if (!audio.unlocked) {
+          audio.unlock();
+        }
+      };
+
+      const release = (event) => {
+        if (event) event.preventDefault();
+        button.classList.remove("is-pressed");
+      };
+
+      const trigger = (event) => {
+        event.preventDefault();
+        action();
+      };
+
+      button.addEventListener("pointerdown", press, { passive: false });
+      button.addEventListener("pointerup", release, { passive: false });
+      button.addEventListener("pointercancel", release, { passive: false });
+      button.addEventListener("pointerleave", release, { passive: false });
+      button.addEventListener("click", trigger);
     }
 
     const audio = {
@@ -191,7 +294,7 @@
         { x: 565, y: 788, w: 80, h: 22, kind: "spike" },
         { x: 725, y: 1240, w: 70, h: 20, kind: "spike" },
         { x: 1125, y: 1620, w: 80, h: 20, kind: "spike" },
-        { x: 425, y: 2110, w: 85, h: 20, kind: "spike" },
+        { x: 548, y: 2110, w: 85, h: 20, kind: "spike" },
       ],
       moving_traps: [
         { x: 1330, y: 580, w: 48, h: 16, minX: 1160, maxX: 1520, speed: 120, dir: 1 },
@@ -237,6 +340,8 @@
       goal: { x: 1760, y: 2560, w: 110, h: 60 },
     };
 
+    const goal_depth_span = Math.max(1, level.goal.y - SURFACE_Y);
+
     const player = {
       x: 100,
       y: 160,
@@ -255,8 +360,68 @@
       won: false,
     };
 
+    const initial_player_state = {
+      x: 100,
+      y: 160,
+      vx: 0,
+      vy: 0,
+      on_ground: false,
+      speed_boost_timer: 0,
+      jump_grace_timer: 0,
+      dead_timer: 0,
+      oxygen: 100,
+      max_oxygen: 100,
+      checkpoint_id: 0,
+      score: 0,
+      won: false,
+    };
+
+    const initial_level_state = {
+      moving_traps: level.moving_traps.map((trap) => ({ x: trap.x, dir: trap.dir, speed: trap.speed })),
+      oxygen_pills: level.oxygen_pills.map((pill) => ({ x: pill.x, y: pill.y, amount: pill.amount, collected: pill.collected })),
+      collectibles: level.collectibles.map((item) => ({ x: item.x, y: item.y, got: item.got })),
+      checkpoints_active: level.checkpoints.map((cp) => cp.active),
+    };
+
+    function hash_string(value) {
+      let hash = 2166136261;
+      for (let i = 0; i < value.length; i += 1) {
+        hash ^= value.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      return hash >>> 0;
+    }
+
+    function mulberry32(seed) {
+      let t = seed >>> 0;
+      return () => {
+        t += 0x6D2B79F5;
+        let x = Math.imul(t ^ (t >>> 15), 1 | t);
+        x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+        return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function shuffled_indices(length, rng) {
+      const values = Array.from({ length }, (_, index) => index);
+      for (let i = length - 1; i > 0; i -= 1) {
+        const j = Math.floor(rng() * (i + 1));
+        [values[i], values[j]] = [values[j], values[i]];
+      }
+      return values;
+    }
+
+    function daily_seed_key() {
+      const now = new Date();
+      const year = now.getUTCFullYear();
+      const month = String(now.getUTCMonth() + 1).padStart(2, "0");
+      const day = String(now.getUTCDate()).padStart(2, "0");
+      return `${year}-${month}-${day}`;
+    }
+
     const camera = { x: 0, y: 0 };
     let elapsed_seconds = 0;
+    let run_max_depth_ratio = 0;
 
     // mode: "vector" builds SVG from palette, "image" uses imageUrl
     const player_visual = {
@@ -475,6 +640,154 @@
       return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
     }
 
+    function format_depth_meters(depth_ratio) {
+      const meters = Math.round(depth_ratio * goal_depth_span / 10);
+      return `${Math.max(0, meters)}m`;
+    }
+
+    function active_mode() {
+      return challenge_mode ? mode_settings.challenge : mode_settings.normal;
+    }
+
+    function refresh_mode_button() {
+      if (!mode_toggle_btn) return;
+      mode_toggle_btn.textContent = challenge_mode ? "Mode: Challenge" : "Mode: Normal";
+      mode_toggle_btn.classList.toggle("is-challenge", challenge_mode);
+    }
+
+    function refresh_daily_button() {
+      if (!daily_toggle_btn) return;
+      daily_toggle_btn.textContent = daily_variant_enabled ? "Daily: On" : "Daily: Off";
+      daily_toggle_btn.classList.toggle("is-daily", daily_variant_enabled);
+    }
+
+    function toggle_challenge_mode() {
+      challenge_mode = !challenge_mode;
+      refresh_mode_button();
+      show_status(challenge_mode ? "Challenge mode enabled" : "Normal mode enabled", 1.2);
+    }
+
+    function apply_daily_variant_layout() {
+      if (!daily_variant_enabled) return;
+
+      const day_key = daily_seed_key();
+      const rng = mulberry32(hash_string(day_key));
+
+      const pill_shuffle = shuffled_indices(initial_level_state.oxygen_pills.length, rng);
+      level.oxygen_pills.forEach((pill, index) => {
+        const source = initial_level_state.oxygen_pills[pill_shuffle[index]];
+        pill.x = source.x;
+        pill.y = source.y;
+        pill.amount = Math.max(10, source.amount + (Math.floor(rng() * 3) - 1) * 2);
+      });
+
+      const collectible_shuffle = shuffled_indices(initial_level_state.collectibles.length, rng);
+      level.collectibles.forEach((item, index) => {
+        const source = initial_level_state.collectibles[collectible_shuffle[index]];
+        item.x = source.x;
+        item.y = source.y;
+      });
+
+      level.moving_traps.forEach((trap, index) => {
+        const base = initial_level_state.moving_traps[index];
+        const speed_scale = 0.9 + rng() * 0.5;
+        trap.speed = Math.round(base.speed * speed_scale);
+      });
+    }
+
+    function toggle_daily_variant() {
+      daily_variant_enabled = !daily_variant_enabled;
+      refresh_daily_button();
+      reset_game_state();
+      const mode_name = daily_variant_enabled ? `Daily variant enabled (${daily_seed_key()})` : "Daily variant disabled";
+      show_status(mode_name, 1.6);
+    }
+
+    function to_depth_ratio(world_y) {
+      const raw = (world_y - SURFACE_Y) / goal_depth_span;
+      return Math.max(0, Math.min(1, raw));
+    }
+
+    function build_depth_tracker_markers() {
+      if (!depth_checkpoint_markers) return;
+      depth_checkpoint_markers.innerHTML = "";
+      for (const cp of level.checkpoints) {
+        if (cp.id === 0) continue;
+        const marker = document.createElement("span");
+        marker.className = "depth-checkpoint-marker";
+        marker.dataset.checkpointId = String(cp.id);
+        marker.style.top = `${to_depth_ratio(cp.y) * 100}%`;
+        depth_checkpoint_markers.appendChild(marker);
+      }
+    }
+
+    function update_depth_tracker() {
+      if (!depth_tracker || !depth_progress || !depth_player_marker) return;
+      const depth_ratio = to_depth_ratio(player.y + player.h * 0.5);
+      const percent = depth_ratio * 100;
+      depth_progress.style.height = `${percent}%`;
+      depth_player_marker.style.top = `${percent}%`;
+
+      if (!depth_checkpoint_markers) return;
+      depth_checkpoint_markers.querySelectorAll(".depth-checkpoint-marker").forEach((marker) => {
+        const cp_id = Number(marker.dataset.checkpointId || "-1");
+        marker.classList.toggle("active", cp_id <= player.checkpoint_id);
+      });
+    }
+
+    let run_summary_timer = 0;
+    function show_run_summary(cause) {
+      if (!run_summary_box) return;
+      const msg = `Run Report: ${cause} • Time ${format_timer(elapsed_seconds)} • Max Depth ${Math.round(run_max_depth_ratio * 100)}% (${format_depth_meters(run_max_depth_ratio)})`;
+      run_summary_box.textContent = msg;
+      run_summary_box.classList.add("show");
+      run_summary_timer = 2.6;
+    }
+
+    const BEST_RUN_STORAGE_KEY = "last_breath_best_run_v1";
+
+    function load_best_run() {
+      try {
+        const raw = window.localStorage.getItem(BEST_RUN_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return null;
+        const score = Number(parsed.score);
+        const time = Number(parsed.time);
+        if (!Number.isFinite(score) || !Number.isFinite(time)) return null;
+        return {
+          score: Math.max(0, Math.floor(score)),
+          time: Math.max(0, time),
+        };
+      } catch {
+        return null;
+      }
+    }
+
+    function save_best_run(best_run) {
+      try {
+        window.localStorage.setItem(BEST_RUN_STORAGE_KEY, JSON.stringify(best_run));
+      } catch {
+        // Ignore storage quota and private mode failures.
+      }
+    }
+
+    function is_better_run(candidate, current_best) {
+      if (!current_best) return true;
+      if (candidate.score > current_best.score) return true;
+      if (candidate.score < current_best.score) return false;
+      return candidate.time < current_best.time;
+    }
+
+    let best_run = load_best_run();
+
+    function render_high_score_hud() {
+      if (!high_score_text) return;
+      const bestScore = best_run ? best_run.score : 0;
+      const shown = Math.max(bestScore, player.score);
+      high_score_text.textContent = `Highest: ${shown}`;
+    }
+
     function get_checkpoint_by_id(id) {
       return level.checkpoints.find((cp) => cp.id === id) || level.checkpoints[0];
     }
@@ -488,17 +801,129 @@
       audio.checkpoint();
     }
 
-    function respawn(reason, refill_to_max = false) {
+    function is_spawn_rect_safe(rect) {
+      for (const trap of level.traps) {
+        if (rects_overlap(rect, trap)) return false;
+      }
+
+      for (const trap of level.moving_traps) {
+        if (rects_overlap(rect, trap)) return false;
+      }
+
+      for (const block of solid_blocks()) {
+        if (rects_overlap(rect, block)) return false;
+      }
+
+      return true;
+    }
+
+    function is_spawn_lane_safe(x, y) {
+      const body = { x, y, w: player.w, h: player.h };
+      if (!is_spawn_rect_safe(body)) return false;
+
+      // Reject lanes that are clear at spawn time but immediately fall through hazards.
+      const fallProbe = { x, y: y + player.h, w: player.w, h: 74 };
+      for (const trap of level.traps) {
+        if (rects_overlap(fallProbe, trap)) return false;
+      }
+      for (const trap of level.moving_traps) {
+        if (rects_overlap(fallProbe, trap)) return false;
+      }
+
+      return true;
+    }
+
+    function find_safe_checkpoint_spawn(cp) {
+      const spawnY = cp.y - player.h;
+      const baseX = cp.x + 24;
+      const offsets = [0, 56, -56, 112, -112, 168, -168, 224, -224, 280, -280];
+
+      for (const offset of offsets) {
+        const candidateX = Math.max(0, Math.min(WORLD_WIDTH - player.w, baseX + offset));
+        if (is_spawn_lane_safe(candidateX, spawnY)) {
+          return { x: candidateX, y: spawnY };
+        }
+      }
+
+      return { x: Math.max(0, Math.min(WORLD_WIDTH - player.w, baseX)), y: spawnY };
+    }
+
+    function place_player_at_checkpoint(refill_to_max = false) {
       const cp = get_checkpoint_by_id(player.checkpoint_id);
-      player.x = cp.x + 24;
-      player.y = cp.y - player.h;
+      const safe_spawn = find_safe_checkpoint_spawn(cp);
+      player.x = safe_spawn.x;
+      player.y = safe_spawn.y;
       player.vx = 0;
       player.vy = 0;
       player.on_ground = false;
       player.speed_boost_timer = 0;
+      player.jump_grace_timer = 0;
+      if (refill_to_max) {
+        player.oxygen = player.max_oxygen;
+      }
+    }
+
+    function respawn(reason, refill_to_max = false, cause = "") {
+      place_player_at_checkpoint(refill_to_max);
       player.dead_timer = 0.55;
       player.oxygen = refill_to_max ? player.max_oxygen : Math.max(55, player.oxygen);
       show_status(reason);
+      if (cause) {
+        show_run_summary(cause);
+      }
+    }
+
+    function reset_level_progress() {
+      level.moving_traps.forEach((trap, index) => {
+        trap.x = initial_level_state.moving_traps[index].x;
+        trap.dir = initial_level_state.moving_traps[index].dir;
+        trap.speed = initial_level_state.moving_traps[index].speed;
+      });
+      level.oxygen_pills.forEach((pill, index) => {
+        pill.collected = initial_level_state.oxygen_pills[index].collected;
+        pill.x = initial_level_state.oxygen_pills[index].x;
+        pill.y = initial_level_state.oxygen_pills[index].y;
+        pill.amount = initial_level_state.oxygen_pills[index].amount;
+      });
+      level.collectibles.forEach((item, index) => {
+        item.got = initial_level_state.collectibles[index].got;
+        item.x = initial_level_state.collectibles[index].x;
+        item.y = initial_level_state.collectibles[index].y;
+      });
+      level.checkpoints.forEach((cp, index) => {
+        cp.active = initial_level_state.checkpoints_active[index];
+      });
+
+      apply_daily_variant_layout();
+    }
+
+    function reset_game_state() {
+      reset_level_progress();
+      Object.assign(player, initial_player_state);
+      game_paused = false;
+      elapsed_seconds = 0;
+      camera.x = 0;
+      camera.y = 0;
+      end_panel_shown = false;
+      end_overlay.classList.remove("show");
+      status_timer = 0;
+      status_el.classList.remove("show");
+      run_summary_timer = 0;
+      if (run_summary_box) run_summary_box.classList.remove("show");
+      keys.clear();
+      virtual_keys.clear();
+      if (touch_controls) {
+        touch_controls.querySelectorAll(".touch-btn").forEach((button) => button.classList.remove("is-pressed"));
+      }
+      if (touch_aux) {
+        touch_aux.querySelectorAll(".touch-mini-btn").forEach((button) => button.classList.remove("is-pressed"));
+      }
+
+      place_player_at_checkpoint(true);
+      player.dead_timer = 0;
+      run_max_depth_ratio = to_depth_ratio(player.y + player.h * 0.5);
+      update_depth_tracker();
+      show_status("Mission restarted", 1.15);
     }
 
     function rects_overlap(a, b) {
@@ -527,6 +952,7 @@
     let last_time = performance.now();
     let game_started = false;
     let end_panel_shown = false;
+    let animation_started = false;
 
     function sleep_interruptible(ms) {
       return new Promise((resolve) => {
@@ -646,12 +1072,17 @@
       intro_sequence_active = false;
       intro_skip_requested = false;
       game_started = true;
+      game_paused = false;
       intro_overlay.classList.add("is-gone");
       end_panel_shown = false;
       end_overlay.classList.remove("show");
-      respawn("Find a way beneath the surface...", true);
+      reset_game_state();
+      show_status("Find a way beneath the surface...", 1.3);
       last_time = performance.now();
-      requestAnimationFrame(frame);
+      if (!animation_started) {
+        animation_started = true;
+        requestAnimationFrame(frame);
+      }
     }
 
     async function begin_intro_flow() {
@@ -666,9 +1097,35 @@
 
     create_toxic_particles();
     create_space_depth_scene();
+    build_depth_tracker_markers();
+    refresh_mode_button();
+    refresh_daily_button();
+    render_high_score_hud();
+    bind_touch_button(touch_left, "arrowleft");
+    bind_touch_button(touch_right, "arrowright");
+    bind_touch_button(touch_jump, "arrowup");
+    bind_touch_action_button(touch_pause, () => {
+      if (!game_started || player.won) return;
+      game_paused = !game_paused;
+      show_status(game_paused ? "Paused" : "Resumed", 0.9);
+    });
+    bind_touch_action_button(touch_restart, () => {
+      if (!game_started) return;
+      reset_game_state();
+    });
+    if (mode_toggle_btn) {
+      mode_toggle_btn.addEventListener("click", () => {
+        toggle_challenge_mode();
+      });
+    }
+    if (daily_toggle_btn) {
+      daily_toggle_btn.addEventListener("click", () => {
+        toggle_daily_variant();
+      });
+    }
     start_btn.addEventListener("click", begin_intro_flow);
     restart_btn.addEventListener("click", () => {
-      window.location.reload();
+      reset_game_state();
     });
 
     function show_end_interface() {
@@ -684,19 +1141,44 @@
       end_items.textContent = `${collected_count}/${level.collectibles.length}`;
       end_checkpoints.textContent = `${checkpoint_count}/${level.checkpoints.length}`;
 
+      const current_run = { score: player.score, time: elapsed_seconds };
+      if (is_better_run(current_run, best_run)) {
+        best_run = current_run;
+        save_best_run(best_run);
+        show_status("New best run!", 2.2);
+      }
+
+      const shown_best = best_run || current_run;
+      end_best_score.textContent = String(shown_best.score);
+      end_best_time.textContent = format_timer(shown_best.time);
+      render_high_score_hud();
+
       end_overlay.classList.add("show");
     }
 
     function update(dt) {
+      if (game_paused) {
+        status_timer = Math.max(0, status_timer - dt);
+        if (status_timer === 0) status_el.classList.remove("show");
+        run_summary_timer = Math.max(0, run_summary_timer - dt);
+        if (run_summary_timer === 0 && run_summary_box) run_summary_box.classList.remove("show");
+        update_depth_tracker();
+        return;
+      }
+
       if (!player.won) {
         elapsed_seconds += dt;
+        run_max_depth_ratio = Math.max(run_max_depth_ratio, to_depth_ratio(player.y + player.h * 0.5));
       }
 
       if (player.won) {
         show_end_interface();
         status_timer = Math.max(0, status_timer - dt);
         if (status_timer === 0) status_el.classList.remove("show");
+        run_summary_timer = Math.max(0, run_summary_timer - dt);
+        if (run_summary_timer === 0 && run_summary_box) run_summary_box.classList.remove("show");
         timer_text.textContent = `Time: ${format_timer(elapsed_seconds)}`;
+        update_depth_tracker();
         update_camera(dt);
         return;
       }
@@ -716,11 +1198,11 @@
       if (player.dead_timer > 0) {
         player.dead_timer -= dt;
       } else {
-        const oxygenDrain = 7.5;
+        const oxygenDrain = active_mode().oxygen_drain;
         player.oxygen = Math.max(0, player.oxygen - oxygenDrain * dt);
         if (player.oxygen <= 0) {
           audio.hitTrap();
-          respawn("Out of oxygen! Respawning...");
+          respawn("Out of oxygen! Respawning...", false, "Oxygen depleted");
         }
 
         const left = is_down("arrowleft", "a");
@@ -770,9 +1252,13 @@
         : "linear-gradient(90deg, #43c9ff, #84ecff)";
       score_text.textContent = `Score: ${player.score}`;
       timer_text.textContent = `Time: ${format_timer(elapsed_seconds)}`;
+      render_high_score_hud();
+      update_depth_tracker();
 
       status_timer = Math.max(0, status_timer - dt);
       if (status_timer === 0) status_el.classList.remove("show");
+      run_summary_timer = Math.max(0, run_summary_timer - dt);
+      if (run_summary_timer === 0 && run_summary_box) run_summary_box.classList.remove("show");
 
       update_camera(dt);
     }
@@ -806,7 +1292,7 @@
 
       if (player.y + player.h > WORLD_HEIGHT - 10) {
         audio.hitTrap();
-        respawn("You fell into the abyss!");
+        respawn("You fell into the abyss!", false, "Fell into the abyss");
         return;
       }
       if (player.y < 0) {
@@ -820,7 +1306,7 @@
       for (const trap of level.traps) {
         if (rects_overlap(player, trap)) {
           audio.hitTrap();
-          respawn("You hit a trap! Respawning...");
+          respawn("You hit a trap! Respawning...", false, "Impaled by trap");
           return;
         }
       }
@@ -828,7 +1314,7 @@
       for (const trap of level.moving_traps) {
         if (rects_overlap(player, trap)) {
           audio.hitTrap();
-          respawn("Crushed by a moving obstacle!");
+          respawn("Crushed by a moving obstacle!", false, "Crushed by moving trap");
           return;
         }
       }
@@ -859,7 +1345,7 @@
         if (item.got) continue;
         if (circle_rect_overlap(item, player)) {
           item.got = true;
-          player.score += 1;
+          player.score += active_mode().collectible_score;
           audio.collectible();
         }
       }
@@ -1008,6 +1494,18 @@
       draw_player();
 
       ctx.restore();
+
+      if (game_paused) {
+        ctx.fillStyle = "rgba(4, 7, 12, 0.5)";
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "#e8f4ff";
+        ctx.font = "700 clamp(18px, 3vw, 34px) Inter, system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("PAUSED", w / 2, h / 2 - 8);
+        ctx.font = "500 clamp(12px, 1.6vw, 16px) Inter, system-ui, sans-serif";
+        ctx.fillText("Press P to resume", w / 2, h / 2 + 22);
+      }
     }
 
     function draw_spikes(x, y, w, h) {

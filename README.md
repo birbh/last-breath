@@ -19,13 +19,24 @@ Every jump, pickup, and mistake costs precious oxygen.
 ## Controls
 - Move: `A / D` or `← / →`
 - Jump: `W` or `↑` or `Space`
+- Pause / Resume: `P`
+- Restart Run: `R`
+- Toggle Challenge Mode: `M` (or HUD mode button)
+- Toggle Daily Variant: `Y` (or HUD daily button)
+- Mobile: on-screen `Left`, `Right`, `Jump`, `Pause`, and `Restart` buttons
 
 ## Features
 - Responsive full-screen canvas gameplay
 - Intro sequence with atmosphere and story slides
 - Oxygen HUD, score, timer, and status messages
+- Live HUD highest-score display synced with saved best run
+- Live depth tracker with checkpoint and goal position markers
+- Challenge mode (higher oxygen drain, higher collectible score value)
+- Daily variant mode (date-seeded pickup layout + moving trap speed mix)
+- Death run summary toast (cause, elapsed time, and deepest depth reached)
 - Checkpoints, boosts, collectibles, and hazards
 - End-of-run results panel (time, score, oxygen left, collectibles, checkpoints)
+- Persistent best-run tracking (best score + best time saved in browser)
 - Lightweight synth sound effects (Web Audio API)
 
 ## Run Locally

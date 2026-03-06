@@ -17,12 +17,47 @@
       <div class="bar"><div id="oxygen-fill" class="bar-fill"></div></div>
     </div>
     <div class="stat" id="score-text">Score: 0</div>
+    <div class="stat" id="high-score-text">Highest: 0</div>
     <div class="stat" id="timer-text">Time: 00:00</div>
+    <button id="mode-toggle-btn" class="mode-btn" type="button">Mode: Normal</button>
+    <button id="daily-toggle-btn" class="mode-btn daily-btn" type="button">Daily: Off</button>
+  </div>
+
+  <div id="depth-tracker" class="depth-tracker" aria-hidden="true">
+    <div class="depth-head">DEPTH</div>
+    <div class="depth-rail">
+      <div id="depth-progress" class="depth-progress"></div>
+      <div id="depth-checkpoint-markers" class="depth-checkpoint-markers"></div>
+      <div class="depth-goal-marker"></div>
+      <div id="depth-player-marker" class="depth-player-marker"></div>
+    </div>
+    <div class="depth-foot">
+      <span>SURFACE</span>
+      <span>GOAL</span>
+    </div>
   </div>
 
   <div id="status-box" class="status"></div>
+  <div id="run-summary-box" class="run-summary" aria-hidden="true"></div>
   <div class="tip">
-    Move: Arrow keys / WASD • Jump: ↑ / W / Space • Reach the underground civilization before oxygen runs out
+    Move: Arrow keys / WASD • Jump: ↑ / W / Space • Pause: P • Restart: R • Mode: M • Daily: Y • Reach safety before oxygen runs out
+  </div>
+
+  <div id="touch-controls" class="touch-controls" aria-hidden="true">
+    <div class="touch-left-group">
+      <button id="touch-left" class="touch-btn" type="button" aria-label="Move left">◀</button>
+      <button id="touch-right" class="touch-btn" type="button" aria-label="Move right">▶</button>
+    </div>
+    <button id="touch-jump" class="touch-btn touch-jump" type="button" aria-label="Jump">JUMP</button>
+  </div>
+
+  <div id="touch-aux" class="touch-aux" aria-hidden="true">
+    <button id="touch-pause" class="touch-mini-btn" type="button" aria-label="Pause or resume">PAUSE</button>
+    <button id="touch-restart" class="touch-mini-btn" type="button" aria-label="Restart run">RESTART</button>
+  </div>
+
+  <div class="mobile-tip" aria-hidden="true">
+    Mobile: use LEFT/RIGHT to move, JUMP to leap, PAUSE to freeze, and RESTART to reset.
   </div>
 
   <!-- Intro is intentionally DOM-based for easier text transitions -->
@@ -76,6 +111,14 @@
         <div class="end-item">
           <span class="end-key">Checkpoints</span>
           <span id="end-checkpoints" class="end-val">0/0</span>
+        </div>
+        <div class="end-item">
+          <span class="end-key">Best Score</span>
+          <span id="end-best-score" class="end-val">0</span>
+        </div>
+        <div class="end-item">
+          <span class="end-key">Best Time</span>
+          <span id="end-best-time" class="end-val">00:00</span>
         </div>
       </div>
 
