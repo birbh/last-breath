@@ -39,17 +39,26 @@
     const touch_aux = document.getElementById("touch-aux");
     const touch_pause = document.getElementById("touch-pause");
     const touch_restart = document.getElementById("touch-restart");
+    const mobile_tip = document.querySelector(".mobile-tip");
+
+    const is_touch_device = window.matchMedia("(pointer: coarse)").matches;
 
     function resize_canvas() {
       const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
-      canvas.width = Math.floor(window.innerWidth * dpr);
-      canvas.height = Math.floor(window.innerHeight * dpr);
-      canvas.style.width = `${window.innerWidth}px`;
-      canvas.style.height = `${window.innerHeight}px`;
+      const viewport_width = Math.floor(window.visualViewport ? window.visualViewport.width : window.innerWidth);
+      const viewport_height = Math.floor(window.visualViewport ? window.visualViewport.height : window.innerHeight);
+      canvas.width = Math.floor(viewport_width * dpr);
+      canvas.height = Math.floor(viewport_height * dpr);
+      canvas.style.width = `${viewport_width}px`;
+      canvas.style.height = `${viewport_height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
     window.addEventListener("resize", resize_canvas);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", resize_canvas);
+      window.visualViewport.addEventListener("scroll", resize_canvas);
+    }
     resize_canvas();
 
     const keys = new Set();
@@ -949,6 +958,14 @@
       status_timer = duration;
     }
 
+    function update_mobile_orientation_hint() {
+      if (!is_touch_device || !mobile_tip || game_started) return;
+      const is_portrait = window.innerHeight >= window.innerWidth;
+      mobile_tip.textContent = is_portrait
+        ? "Tip: rotate to landscape for wider view and easier controls."
+        : "Mobile: use LEFT/RIGHT to move, JUMP to leap, PAUSE to freeze, and RESTART to reset.";
+    }
+
     let last_time = performance.now();
     let game_started = false;
     let end_panel_shown = false;
@@ -1098,6 +1115,7 @@
     create_toxic_particles();
     create_space_depth_scene();
     build_depth_tracker_markers();
+    update_mobile_orientation_hint();
     refresh_mode_button();
     refresh_daily_button();
     render_high_score_hud();
@@ -1127,6 +1145,8 @@
     restart_btn.addEventListener("click", () => {
       reset_game_state();
     });
+    window.addEventListener("orientationchange", update_mobile_orientation_hint);
+    window.addEventListener("resize", update_mobile_orientation_hint);
 
     function show_end_interface() {
       if (end_panel_shown) return;

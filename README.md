@@ -45,11 +45,6 @@ No build step is required.
 1. Open the project folder.
 2. You can open index.html directly.
 
-## Project Structure
-- `index.html` — game page structure and overlay UI
-- `styles.css` — all game and UI styling
-- `game.js` — gameplay logic, rendering, physics, and interactions
-- `asset/astronau.png` — astronaut sprite image
 
 ## Hardest Part
 The hardest part was balancing movement feel with survival pressure.
